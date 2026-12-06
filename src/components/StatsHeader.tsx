@@ -4,6 +4,7 @@ import { useState } from "react";
 import { RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { PRIORITY_META, type Priority } from "@/data/curriculum";
 import type { ProgressStats } from "@/lib/storage";
+import { BrandLogo } from "./BrandLogo";
 
 interface StatsHeaderProps {
   stats: ProgressStats;
@@ -31,19 +32,22 @@ export function StatsHeader({
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/60">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-50">
-              AI Engineer Tech Tracker
-            </h1>
-            <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 font-mono text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 tabular-nums">
-              {stats.total} subtopics
-            </span>
+        <div className="flex items-start gap-3.5">
+          <BrandLogo className="mt-0.5 h-10 w-10 shrink-0 shadow-sm rounded-[10px]" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-50">
+                AI Engineer Tech Tracker
+              </h1>
+              <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 font-mono text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 tabular-nums">
+                {stats.total} subtopics
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+              Foundations to LLM Evals — check off topics as you learn across
+              core, common, and bonus skills.
+            </p>
           </div>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Foundations to LLM Evals — check off topics as you learn across
-            core, common, and bonus skills.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
