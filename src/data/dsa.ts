@@ -24,9 +24,6 @@ export interface DsaSection {
   subsections: DsaSubsection[];
 }
 
-export const DSA_COURSE_URL =
-  "https://codeanddebug.in/course/master-dsa-with-leetcode";
-
 export const DSA_SECTIONS: DsaSection[] = [
   {
     "id": "dsa-sec-1",

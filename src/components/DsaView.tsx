@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import {
   ALL_DSA_PROBLEMS,
-  DSA_COURSE_URL,
   DSA_SECTIONS,
   type DsaProblem,
 } from "@/data/dsa";
@@ -251,21 +250,10 @@ export function DsaView({
         <div className="flex items-start gap-3">
           <Code2 className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                DSA Mastery Sheet ({DSA_SECTIONS.length} Sections · {totalCount}{" "}
-                Problems)
-              </h2>
-              <a
-                href={DSA_COURSE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-indigo-500/30 bg-white/80 px-2 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-white dark:bg-zinc-900/80 dark:text-indigo-300 dark:hover:bg-zinc-900"
-              >
-                <span>Course Link</span>
-                <ExternalLink className="h-2.5 w-2.5" />
-              </a>
-            </div>
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              DSA Mastery Sheet ({DSA_SECTIONS.length} Sections · {totalCount}{" "}
+              Problems)
+            </h2>
             <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
               Practice LeetCode, GeeksforGeeks &amp; Code360 problems with video
               walkthroughs and written guides.
