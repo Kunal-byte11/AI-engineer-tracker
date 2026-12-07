@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo } from "react";
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, Play } from "lucide-react";
 import type {
   SubtopicItem,
   TopicGroup,
@@ -84,6 +84,17 @@ export const TopicGroupCard = memo(function TopicGroupCard({
             {group.title}
           </span>
           <PriorityBadge priority={group.priority} />
+          {group.videoUrl ? (
+            <a
+              href={group.videoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-rose-500/25 bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-500/20 dark:border-rose-500/30 dark:text-rose-300"
+            >
+              <Play className="h-2.5 w-2.5 fill-current" />
+              <span>Video</span>
+            </a>
+          ) : null}
           {group.hint ? (
             <span className="text-xs text-zinc-500 dark:text-zinc-400">
               — {group.hint}

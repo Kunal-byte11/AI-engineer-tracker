@@ -12,58 +12,45 @@ import {
 import {
   ChevronsDownUp,
   ChevronsUpDown,
+  Code2,
+  PlayCircle,
   Search,
   X,
 } from "lucide-react";
-import {
-  ALL_SUBTOPICS,
-  CURRICULUM_SECTIONS,
-  FDE_CONTINUOUS_SECTION_ID,
-  PRIORITY_META,
-  ROADMAP_PHASES,
-  type Priority,
-  type SubtopicItem,
-  type TopicStatus,
-} from "@/data/curriculum";
+import { computeBadges } from "@/data/badges";
+import { ALL_DSA_PROBLEMS, DSA_SECTIONS } from "@/data/dsa";
+import { RESOURCE_CATEGORIES, VIDEO_RESOURCES } from "@/data/resources";
 import {
   playSectionCompleteSound,
   playTopicCompleteSound,
 } from "@/lib/sound";
 import {
-  computeProgressStats,
   EMPTY_TRACKER_STATE,
   getTrackerServerSnapshot,
   getTrackerSnapshot,
   saveTrackerState,
   subscribeTrackerStore,
+  type TrackerState,
   updateTrackerState,
 } from "@/lib/storage";
+import { BadgesView } from "./BadgesView";
 import { ConfettiOverlay, type ConfettiHandle } from "./ConfettiOverlay";
-import { RoadmapView } from "./RoadmapView";
+import { DsaView, type DsaStatusFilter } from "./DsaView";
+import {
+  ResourcesView,
+  type ResourceCategoryFilter,
+  type ResourceWatchFilter,
+} from "./ResourcesView";
 import { StatsHeader } from "./StatsHeader";
 
-type PriorityFilter = "all" | Priority;
-type StatusFilter = "all" | TopicStatus;
+type ActiveTab = "dsa" | "resources";
 
-const ALL_PHASES_EXPANDED: Record<string, boolean> = {
-  ...Object.fromEntries(ROADMAP_PHASES.map((p) => [p.id, true])),
-  [FDE_CONTINUOUS_SECTION_ID]: true,
-};
-
-const ALL_PHASES_COLLAPSED: Record<string, boolean> = {
-  ...Object.fromEntries(ROADMAP_PHASES.map((p) => [p.id, false])),
-  [FDE_CONTINUOUS_SECTION_ID]: false,
-};
-
-const SUBTOPIC_TO_SECTION = new Map<string, string>(
-  ALL_SUBTOPICS.map((t) => [t.id, t.sectionId]),
+const ALL_DSA_SECTIONS_EXPANDED: Record<string, boolean> = Object.fromEntries(
+  DSA_SECTIONS.map((s) => [s.id, true]),
 );
 
-const SECTION_SUBTOPIC_IDS = new Map<string, string[]>(
-  CURRICULUM_SECTIONS.map((s) => [
-    s.id,
-    s.groups.flatMap((g) => g.subtopics.map((st) => st.id)),
-  ]),
+const ALL_DSA_SECTIONS_COLLAPSED: Record<string, boolean> = Object.fromEntries(
+  DSA_SECTIONS.map((s) => [s.id, false]),
 );
 
 export function TrackerApp() {
@@ -73,25 +60,42 @@ export function TrackerApp() {
     getTrackerServerSnapshot,
   );
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const deferredSearch = useDeferredValue(searchQuery);
-  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>(
-    () => ({
-      "phase-1": true,
-    }),
-  );
+  const [activeTab, setActiveTab] = useState<ActiveTab>("dsa");
+  const [badgesOpen, setBadgesOpen] = useState(false);
+
+  const [resourceSearchQuery, setResourceSearchQuery] = useState("");
+  const deferredResourceSearch = useDeferredValue(resourceSearchQuery);
+  const [resourceCategoryFilter, setResourceCategoryFilter] =
+    useState<ResourceCategoryFilter>("all");
+  const [resourceWatchFilter, setResourceWatchFilter] =
+    useState<ResourceWatchFilter>("all");
+
+  const [dsaSearchQuery, setDsaSearchQuery] = useState("");
+  const deferredDsaSearch = useDeferredValue(dsaSearchQuery);
+  const [dsaSectionFilter, setDsaSectionFilter] = useState("all");
+  const [dsaStatusFilter, setDsaStatusFilter] =
+    useState<DsaStatusFilter>("all");
+  const [expandedDsaSections, setExpandedDsaSections] = useState<
+    Record<string, boolean>
+  >(() => ({
+    "dsa-sec-1": true,
+  }));
+
   const [toast, setToast] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const confettiRef = useRef<ConfettiHandle>(null);
 
-  // '/' keyboard shortcut to focus search
+  // '/' keyboard shortcut to focus search, 'Escape' closes Badges modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && badgesOpen) {
+        setBadgesOpen(false);
+        return;
+      }
       if (
         e.key === "/" &&
+        !badgesOpen &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
@@ -104,7 +108,7 @@ export function TrackerApp() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [badgesOpen]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -143,81 +147,139 @@ export function TrackerApp() {
     [],
   );
 
-  const handleToggleSubtopic = useCallback(
+  const notifyNewBadges = useCallback(
+    (prevState: TrackerState | null, nextState: TrackerState | null): boolean => {
+      if (!prevState || !nextState) return false;
+      const prevUnlocked = new Set(
+        computeBadges(prevState)
+          .filter((b) => b.unlocked)
+          .map((b) => b.id),
+      );
+      const newlyUnlocked = computeBadges(nextState).filter(
+        (b) => b.unlocked && !prevUnlocked.has(b.id),
+      );
+      if (newlyUnlocked.length > 0) {
+        const names = newlyUnlocked.map((b) => b.title).join(", ");
+        showToast(`Badge unlocked: ${names}`);
+        return true;
+      }
+      return false;
+    },
+    [showToast],
+  );
+
+  const handleToggleWatched = useCallback(
     (
-      subtopicId: string,
-      nextStatus: TopicStatus,
+      resourceId: string,
+      nextWatched: boolean,
+      origin?: { x: number; y: number },
+    ) => {
+      const targetIndex = VIDEO_RESOURCES.findIndex((r) => r.id === resourceId);
+      if (targetIndex === -1) return;
+      const targetResource = VIDEO_RESOURCES[targetIndex];
+
+      let didChange = false;
+      let categoryJustCompleted = false;
+      let soundOn = true;
+      let prevState: TrackerState | null = null;
+      let nextState: TrackerState | null = null;
+
+      updateTrackerState((prev) => {
+        prevState = prev;
+        soundOn = prev.soundEnabled;
+
+        if (nextWatched && targetIndex > 0) {
+          const prevResource = VIDEO_RESOURCES[targetIndex - 1];
+          if (!prev.watchedResources[prevResource.id]) {
+            return prev;
+          }
+        }
+
+        didChange = true;
+        const nextWatchedMap = { ...prev.watchedResources };
+        if (!nextWatched) {
+          for (let i = targetIndex; i < VIDEO_RESOURCES.length; i += 1) {
+            delete nextWatchedMap[VIDEO_RESOURCES[i].id];
+          }
+        } else {
+          nextWatchedMap[resourceId] = true;
+          const categoryVideos = VIDEO_RESOURCES.filter(
+            (r) => r.category === targetResource.category,
+          );
+          if (categoryVideos.every((r) => nextWatchedMap[r.id] === true)) {
+            categoryJustCompleted = true;
+          }
+        }
+        nextState = { ...prev, watchedResources: nextWatchedMap };
+        return nextState;
+      });
+
+      if (didChange && nextWatched) {
+        triggerCompletionEffects(origin, categoryJustCompleted, soundOn);
+        const badgeFired = notifyNewBadges(prevState, nextState);
+        if (!badgeFired && targetIndex + 1 < VIDEO_RESOURCES.length) {
+          const nextRes = VIDEO_RESOURCES[targetIndex + 1];
+          showToast(
+            `Unlocked #${String(nextRes.order).padStart(2, "0")}: ${nextRes.title}`,
+          );
+        }
+      }
+    },
+    [triggerCompletionEffects, notifyNewBadges, showToast],
+  );
+
+  const handleToggleDsaProblem = useCallback(
+    (
+      problemId: string,
+      nextDone: boolean,
       origin?: { x: number; y: number },
     ) => {
       let sectionJustCompleted = false;
       let soundOn = true;
+      let prevState: TrackerState | null = null;
+      let nextState: TrackerState | null = null;
+      const targetProblem = ALL_DSA_PROBLEMS.find((p) => p.id === problemId);
 
       updateTrackerState((prev) => {
+        prevState = prev;
         soundOn = prev.soundEnabled;
-        const nextStatuses = { ...prev.statuses };
-        if (nextStatus === "todo") {
-          delete nextStatuses[subtopicId];
+        const nextDsaStatuses = { ...prev.dsaStatuses };
+        if (!nextDone) {
+          delete nextDsaStatuses[problemId];
         } else {
-          nextStatuses[subtopicId] = "done";
-          const secId = SUBTOPIC_TO_SECTION.get(subtopicId);
-          const secSubtopics = secId
-            ? SECTION_SUBTOPIC_IDS.get(secId)
-            : undefined;
-          if (
-            secSubtopics &&
-            secSubtopics.every((id) => nextStatuses[id] === "done")
-          ) {
-            sectionJustCompleted = true;
+          nextDsaStatuses[problemId] = true;
+          if (targetProblem) {
+            const sectionProblems = ALL_DSA_PROBLEMS.filter(
+              (p) => p.sectionId === targetProblem.sectionId,
+            );
+            if (sectionProblems.every((p) => nextDsaStatuses[p.id] === true)) {
+              sectionJustCompleted = true;
+            }
           }
         }
-        return { ...prev, statuses: nextStatuses };
+        nextState = { ...prev, dsaStatuses: nextDsaStatuses };
+        return nextState;
       });
 
-      if (nextStatus === "done") {
+      if (nextDone) {
         triggerCompletionEffects(origin, sectionJustCompleted, soundOn);
+        notifyNewBadges(prevState, nextState);
       }
     },
-    [triggerCompletionEffects],
+    [triggerCompletionEffects, notifyNewBadges],
   );
 
-  const handleBatchStatusChange = useCallback(
-    (
-      subtopicIds: string[],
-      status: TopicStatus,
-      origin?: { x: number; y: number },
-    ) => {
-      let soundOn = true;
-      updateTrackerState((prev) => {
-        soundOn = prev.soundEnabled;
-        const nextStatuses = { ...prev.statuses };
-        for (const id of subtopicIds) {
-          if (status === "todo") {
-            delete nextStatuses[id];
-          } else {
-            nextStatuses[id] = "done";
-          }
-        }
-        return { ...prev, statuses: nextStatuses };
-      });
-
-      if (status === "done" && subtopicIds.length > 0) {
-        triggerCompletionEffects(origin, true, soundOn);
-      }
-    },
-    [triggerCompletionEffects],
-  );
+  const handleToggleDsaSection = useCallback((sectionId: string) => {
+    setExpandedDsaSections((prev) => ({
+      ...prev,
+      [sectionId]: !prev[sectionId],
+    }));
+  }, []);
 
   const handleToggleSound = useCallback(() => {
     updateTrackerState((prev) => ({
       ...prev,
       soundEnabled: !prev.soundEnabled,
-    }));
-  }, []);
-
-  const handleTogglePhase = useCallback((phaseId: string) => {
-    setExpandedPhases((prev) => ({
-      ...prev,
-      [phaseId]: !prev[phaseId],
     }));
   }, []);
 
@@ -229,85 +291,231 @@ export function TrackerApp() {
     showToast("Progress reset");
   }, [showToast, trackerState.soundEnabled]);
 
-  const overallStats = useMemo(
-    () => computeProgressStats(ALL_SUBTOPICS, trackerState.statuses),
-    [trackerState.statuses],
-  );
-
-  const normalizedQuery = deferredSearch.trim().toLowerCase();
-
-  const matchesFilter = useCallback(
-    (subtopic: SubtopicItem) => {
-      if (priorityFilter !== "all" && subtopic.priority !== priorityFilter) {
-        return false;
-      }
-      const status = trackerState.statuses[subtopic.id] ?? "todo";
-      if (statusFilter !== "all" && status !== statusFilter) {
-        return false;
-      }
-      if (normalizedQuery) {
-        const haystack = `${subtopic.groupTitle} ${subtopic.title} ${
-          subtopic.subsection ?? ""
-        }`.toLowerCase();
-        if (!haystack.includes(normalizedQuery)) {
-          return false;
-        }
-      }
-      return true;
-    },
-    [priorityFilter, statusFilter, trackerState.statuses, normalizedQuery],
-  );
-
-  const totalVisibleCount = useMemo(
-    () => ALL_SUBTOPICS.filter(matchesFilter).length,
-    [matchesFilter],
-  );
-
-  const hasActiveFilters =
-    priorityFilter !== "all" ||
-    statusFilter !== "all" ||
-    normalizedQuery.length > 0;
-
-  const clearFilters = () => {
-    setPriorityFilter("all");
-    setStatusFilter("all");
-    setSearchQuery("");
+  const clearResourceFilters = () => {
+    setResourceCategoryFilter("all");
+    setResourceWatchFilter("all");
+    setResourceSearchQuery("");
   };
+
+  const clearDsaFilters = () => {
+    setDsaSectionFilter("all");
+    setDsaStatusFilter("all");
+    setDsaSearchQuery("");
+  };
+
+  const watchedResourcesCount = useMemo(
+    () =>
+      VIDEO_RESOURCES.filter((r) => Boolean(trackerState.watchedResources[r.id]))
+        .length,
+    [trackerState.watchedResources],
+  );
+
+  const solvedDsaCount = useMemo(
+    () =>
+      ALL_DSA_PROBLEMS.filter((p) => Boolean(trackerState.dsaStatuses[p.id]))
+        .length,
+    [trackerState.dsaStatuses],
+  );
+
+  const badges = useMemo(() => computeBadges(trackerState), [trackerState]);
+  const unlockedBadgesCount = useMemo(
+    () => badges.filter((b) => b.unlocked).length,
+    [badges],
+  );
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
       <ConfettiOverlay ref={confettiRef} />
 
       <StatsHeader
-        stats={overallStats}
+        dsaSolved={solvedDsaCount}
+        dsaTotal={ALL_DSA_PROBLEMS.length}
+        resourcesWatched={watchedResourcesCount}
+        resourcesTotal={VIDEO_RESOURCES.length}
         soundEnabled={trackerState.soundEnabled}
+        unlockedBadgesCount={unlockedBadgesCount}
+        totalBadgesCount={badges.length}
+        onOpenBadges={() => setBadgesOpen(true)}
         onToggleSound={handleToggleSound}
         onReset={handleReset}
       />
 
+      {/* Top Two Tabs: DSA & AI Resources */}
+      <div
+        role="tablist"
+        aria-label="Tracker views"
+        className="mt-5 inline-flex w-full sm:w-auto items-center gap-1 rounded-xl border border-zinc-200 bg-white p-1 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900/60"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "dsa"}
+          onClick={() => setActiveTab("dsa")}
+          className={`flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === "dsa"
+              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+              : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          }`}
+        >
+          <Code2 className="h-3.5 w-3.5" />
+          <span>DSA</span>
+          <span
+            className={`rounded-md px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
+              activeTab === "dsa"
+                ? "bg-white/15 text-white dark:bg-zinc-900/15 dark:text-zinc-900"
+                : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+            }`}
+          >
+            {solvedDsaCount}/{ALL_DSA_PROBLEMS.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "resources"}
+          onClick={() => setActiveTab("resources")}
+          className={`flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === "resources"
+              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+              : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          }`}
+        >
+          <PlayCircle className="h-3.5 w-3.5" />
+          <span>AI Resources</span>
+          <span
+            className={`rounded-md px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
+              activeTab === "resources"
+                ? "bg-white/15 text-white dark:bg-zinc-900/15 dark:text-zinc-900"
+                : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+            }`}
+          >
+            {watchedResourcesCount}/{VIDEO_RESOURCES.length}
+          </span>
+        </button>
+      </div>
+
       {/* Sticky Search & Filter Toolbar */}
-      <div className="sticky top-0 z-20 -mx-4 mt-5 border-y border-zinc-200/80 bg-zinc-50/90 px-4 py-3 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 dark:border-zinc-800 dark:bg-zinc-950/90">
-        <div className="flex flex-col gap-3">
-          {/* Search + Expand/Collapse */}
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1">
+      {activeTab === "dsa" ? (
+        <div className="sticky top-0 z-20 -mx-4 mt-4 border-y border-zinc-200/80 bg-zinc-50/90 px-4 py-3 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 dark:border-zinc-800 dark:bg-zinc-950/90">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={dsaSearchQuery}
+                  onChange={(e) => setDsaSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setDsaSearchQuery("");
+                  }}
+                  placeholder='Search 267 DSA problems (press "/")...'
+                  aria-label="Search DSA problems"
+                  className="w-full rounded-xl border border-zinc-200 bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+                {dsaSearchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setDsaSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedDsaSections(ALL_DSA_SECTIONS_EXPANDED)
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <ChevronsUpDown className="h-3.5 w-3.5" />
+                  Expand all
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedDsaSections(ALL_DSA_SECTIONS_COLLAPSED)
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                  Collapse all
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={dsaSectionFilter}
+                onChange={(e) => setDsaSectionFilter(e.target.value)}
+                aria-label="Filter by DSA section"
+                className="max-w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 focus:border-indigo-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <option value="all">
+                  All Sections ({DSA_SECTIONS.length})
+                </option>
+                {DSA_SECTIONS.map((sec) => (
+                  <option key={sec.id} value={sec.id}>
+                    {sec.title}
+                  </option>
+                ))}
+              </select>
+
+              <span className="mx-1 hidden h-4 w-px bg-zinc-300 sm:inline-block dark:bg-zinc-700" />
+
+              {(
+                [
+                  { value: "all", label: "Any Status" },
+                  { value: "todo", label: "Pending" },
+                  { value: "done", label: "Done" },
+                ] as { value: DsaStatusFilter; label: string }[]
+              ).map((s) => {
+                const active = dsaStatusFilter === s.value;
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => setDsaStatusFilter(s.value)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-indigo-600 text-white dark:bg-indigo-500"
+                        : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="sticky top-0 z-20 -mx-4 mt-4 border-y border-zinc-200/80 bg-zinc-50/90 px-4 py-3 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 dark:border-zinc-800 dark:bg-zinc-950/90">
+          <div className="flex flex-col gap-3">
+            <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
               <input
                 ref={searchInputRef}
                 type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                value={resourceSearchQuery}
+                onChange={(e) => setResourceSearchQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") setSearchQuery("");
+                  if (e.key === "Escape") setResourceSearchQuery("");
                 }}
-                placeholder='Search topics or subtopics (press "/")...'
-                aria-label="Search topics or subtopics"
+                placeholder='Search AI video resources (press "/")...'
+                aria-label="Search AI video resources"
                 className="w-full rounded-xl border border-zinc-200 bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
-              {searchQuery ? (
+              {resourceSearchQuery ? (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => setResourceSearchQuery("")}
                   aria-label="Clear search"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                 >
@@ -316,121 +524,116 @@ export function TrackerApp() {
               ) : null}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setExpandedPhases(ALL_PHASES_EXPANDED)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                onClick={() => setResourceCategoryFilter("all")}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  resourceCategoryFilter === "all"
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                }`}
               >
-                <ChevronsUpDown className="h-3.5 w-3.5" />
-                Expand all
+                All ({VIDEO_RESOURCES.length})
               </button>
-              <button
-                type="button"
-                onClick={() => setExpandedPhases(ALL_PHASES_COLLAPSED)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-              >
-                <ChevronsDownUp className="h-3.5 w-3.5" />
-                Collapse all
-              </button>
+              {RESOURCE_CATEGORIES.map((cat) => {
+                const active = resourceCategoryFilter === cat.id;
+                const count = VIDEO_RESOURCES.filter(
+                  (r) => r.category === cat.id,
+                ).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() =>
+                      setResourceCategoryFilter(active ? "all" : cat.id)
+                    }
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                        : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {cat.label} ({count})
+                  </button>
+                );
+              })}
+
+              <span className="mx-1 hidden h-4 w-px bg-zinc-300 sm:inline-block dark:bg-zinc-700" />
+
+              {(
+                [
+                  { value: "all", label: "Any" },
+                  { value: "unwatched", label: "Unwatched" },
+                  { value: "watched", label: "Watched" },
+                ] as { value: ResourceWatchFilter; label: string }[]
+              ).map((w) => {
+                const active = resourceWatchFilter === w.value;
+                return (
+                  <button
+                    key={w.value}
+                    type="button"
+                    onClick={() => setResourceWatchFilter(w.value)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-indigo-600 text-white dark:bg-indigo-500"
+                        : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
-
-          {/* Priority & Status Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPriorityFilter("all")}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                priorityFilter === "all"
-                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
-              }`}
-            >
-              All ({overallStats.total})
-            </button>
-            {(["must", "often", "bonus"] as Priority[]).map((p) => {
-              const meta = PRIORITY_META[p];
-              const count = overallStats.byPriority[p].total;
-              const active = priorityFilter === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPriorityFilter(active ? "all" : p)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  {meta.emoji} {meta.label} ({count})
-                </button>
-              );
-            })}
-
-            <span className="mx-1 hidden h-4 w-px bg-zinc-300 sm:inline-block dark:bg-zinc-700" />
-
-            {(
-              [
-                { value: "all", label: "Any Status" },
-                { value: "todo", label: "Todo" },
-                { value: "done", label: "Done" },
-              ] as { value: StatusFilter; label: string }[]
-            ).map((s) => {
-              const active = statusFilter === s.value;
-              return (
-                <button
-                  key={s.value}
-                  type="button"
-                  onClick={() => setStatusFilter(s.value)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-indigo-600 text-white dark:bg-indigo-500"
-                      : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Content */}
       <div className="mt-6">
-        {totalVisibleCount === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white py-14 text-center dark:border-zinc-700 dark:bg-zinc-900/40">
-            <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-              No subtopics match your current filters.
-            </p>
-            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Try clearing your search query or switching priority/status
-              filters.
-            </p>
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="mt-4 rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
-              >
-                Clear filters
-              </button>
-            ) : null}
-          </div>
+        {activeTab === "dsa" ? (
+          <DsaView
+            dsaStatuses={trackerState.dsaStatuses}
+            expandedSections={expandedDsaSections}
+            searchQuery={deferredDsaSearch}
+            sectionFilter={dsaSectionFilter}
+            statusFilter={dsaStatusFilter}
+            onToggleSection={handleToggleDsaSection}
+            onToggleProblem={handleToggleDsaProblem}
+            onClearFilters={clearDsaFilters}
+          />
         ) : (
-          <RoadmapView
-            statuses={trackerState.statuses}
-            expandedPhases={expandedPhases}
-            forceExpandAll={hasActiveFilters}
-            onTogglePhase={handleTogglePhase}
-            matchesFilter={matchesFilter}
-            onToggleSubtopic={handleToggleSubtopic}
-            onBatchStatusChange={handleBatchStatusChange}
+          <ResourcesView
+            watchedResources={trackerState.watchedResources}
+            searchQuery={deferredResourceSearch}
+            categoryFilter={resourceCategoryFilter}
+            watchFilter={resourceWatchFilter}
+            onToggleWatched={handleToggleWatched}
+            onClearFilters={clearResourceFilters}
           />
         )}
       </div>
+
+      {/* Badges Modal */}
+      {badgesOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Achievement Badges"
+          onClick={() => setBadgesOpen(false)}
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/60 p-4 pt-10 backdrop-blur-xs sm:p-6 sm:pt-14"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl rounded-2xl border border-zinc-200 bg-zinc-50 p-4 shadow-2xl sm:p-6 dark:border-zinc-800 dark:bg-zinc-950"
+          >
+            <BadgesView
+              badges={badges}
+              onClose={() => setBadgesOpen(false)}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {toast ? (
         <div

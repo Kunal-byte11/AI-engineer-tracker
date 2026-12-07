@@ -1,33 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw, Volume2, VolumeX } from "lucide-react";
-import { PRIORITY_META, type Priority } from "@/data/curriculum";
-import type { ProgressStats } from "@/lib/storage";
+import { Award, Code2, PlayCircle, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 
 interface StatsHeaderProps {
-  stats: ProgressStats;
+  dsaSolved: number;
+  dsaTotal: number;
+  resourcesWatched: number;
+  resourcesTotal: number;
   soundEnabled: boolean;
+  unlockedBadgesCount: number;
+  totalBadgesCount: number;
+  onOpenBadges: () => void;
   onToggleSound: () => void;
   onReset: () => void;
 }
 
-const PRIORITY_ORDER: Priority[] = ["must", "often", "bonus"];
-
-const PRIORITY_BAR_COLORS: Record<Priority, string> = {
-  must: "bg-rose-500",
-  often: "bg-amber-500",
-  bonus: "bg-emerald-500",
-};
-
 export function StatsHeader({
-  stats,
+  dsaSolved,
+  dsaTotal,
+  resourcesWatched,
+  resourcesTotal,
   soundEnabled,
+  unlockedBadgesCount,
+  totalBadgesCount,
+  onOpenBadges,
   onToggleSound,
   onReset,
 }: StatsHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const totalItems = dsaTotal + resourcesTotal;
+  const totalCompleted = dsaSolved + resourcesWatched;
+  const totalRemaining = totalItems - totalCompleted;
+  const overallPercent =
+    totalItems > 0 ? Math.round((totalCompleted / totalItems) * 100) : 0;
+
+  const dsaPct = dsaTotal > 0 ? Math.round((dsaSolved / dsaTotal) * 100) : 0;
+  const resourcesPct =
+    resourcesTotal > 0
+      ? Math.round((resourcesWatched / resourcesTotal) * 100)
+      : 0;
 
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/60">
@@ -37,20 +51,32 @@ export function StatsHeader({
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-50">
-                AI Engineer Tech Tracker
+                AI Engineer &amp; DSA Tracker
               </h1>
               <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 font-mono text-xs font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 tabular-nums">
-                {stats.total} subtopics
+                {totalItems} items
               </span>
             </div>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-              Foundations to LLM Evals — check off topics as you learn across
-              core, common, and bonus skills.
+              Master your 267-problem DSA sheet and 22-resource AI Engineer
+              playlist, and earn milestone badges.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenBadges}
+            title="View achievement badges"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/15 dark:text-amber-300 cursor-pointer"
+          >
+            <Award className="h-3.5 w-3.5" />
+            <span className="font-mono tabular-nums">
+              {unlockedBadgesCount}/{totalBadgesCount} Badges
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onToggleSound}
@@ -117,59 +143,64 @@ export function StatsHeader({
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">
               Completed:{" "}
               <span className="font-mono text-sm text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {stats.percentCompleted}%
+                {overallPercent}%
               </span>
             </span>
             <span className="text-zinc-500 dark:text-zinc-400 tabular-nums">
-              {stats.completed} done · {stats.remaining} todo
+              {totalCompleted} done · {totalRemaining} todo
             </span>
           </div>
           <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-            {stats.completed}/{stats.total}
+            {totalCompleted}/{totalItems}
           </span>
         </div>
 
         <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-zinc-800">
           <div
             className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${stats.percentCompleted}%` }}
-            title={`Completed: ${stats.completed}`}
+            style={{ width: `${overallPercent}%` }}
+            title={`Completed: ${totalCompleted}`}
           />
         </div>
       </div>
 
-      {/* Priority breakdown */}
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {PRIORITY_ORDER.map((priority) => {
-          const meta = PRIORITY_META[priority];
-          const data = stats.byPriority[priority];
-          const pct =
-            data.total > 0
-              ? Math.round((data.completed / data.total) * 100)
-              : 0;
-
-          return (
+      {/* Track breakdown */}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+              <Code2 className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              DSA Sheet
+            </span>
+            <span className="font-mono font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
+              {dsaSolved}/{dsaTotal} ({dsaPct}%)
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
             <div
-              key={priority}
-              className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-zinc-800 dark:text-zinc-200">
-                  {meta.emoji} {meta.label}
-                </span>
-                <span className="font-mono font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
-                  {data.completed}/{data.total} ({pct}%)
-                </span>
-              </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${PRIORITY_BAR_COLORS[priority]}`}
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
+              className="h-full rounded-full bg-indigo-500 transition-all duration-300"
+              style={{ width: `${dsaPct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+              <PlayCircle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+              AI Resources
+            </span>
+            <span className="font-mono font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
+              {resourcesWatched}/{resourcesTotal} ({resourcesPct}%)
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div
+              className="h-full rounded-full bg-rose-500 transition-all duration-300"
+              style={{ width: `${resourcesPct}%` }}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

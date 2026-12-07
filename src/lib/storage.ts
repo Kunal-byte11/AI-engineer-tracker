@@ -4,6 +4,8 @@ import {
   type SubtopicItem,
   type TopicStatus,
 } from "@/data/curriculum";
+import { ALL_DSA_PROBLEMS } from "@/data/dsa";
+import { VIDEO_RESOURCES } from "@/data/resources";
 
 export const STORAGE_KEY = "ai-engineer-tracker:v2";
 const STORAGE_CHANGE_EVENT = "ai-engineer-tracker:change";
@@ -11,16 +13,37 @@ const STORAGE_CHANGE_EVENT = "ai-engineer-tracker:change";
 export interface TrackerState {
   version: 2;
   statuses: Record<string, TopicStatus>;
+  watchedResources: Record<string, boolean>;
+  dsaStatuses: Record<string, boolean>;
   soundEnabled: boolean;
 }
 
 export const EMPTY_TRACKER_STATE: TrackerState = {
   version: 2,
   statuses: {},
+  watchedResources: {},
+  dsaStatuses: {},
   soundEnabled: true,
 };
 
 const VALID_SUBTOPIC_IDS = new Set<string>(ALL_SUBTOPICS.map((t) => t.id));
+const VALID_RESOURCE_IDS = new Set<string>(VIDEO_RESOURCES.map((r) => r.id));
+const VALID_DSA_IDS = new Set<string>(ALL_DSA_PROBLEMS.map((p) => p.id));
+
+function sanitizeBooleanMap(
+  input: unknown,
+  validIds: Set<string>,
+): Record<string, boolean> {
+  const result: Record<string, boolean> = {};
+  if (input && typeof input === "object") {
+    for (const [key, val] of Object.entries(input as Record<string, unknown>)) {
+      if (validIds.has(key) && val === true) {
+        result[key] = true;
+      }
+    }
+  }
+  return result;
+}
 
 let cachedRaw: string | null = null;
 let cachedSnapshot: TrackerState = EMPTY_TRACKER_STATE;
@@ -109,12 +132,20 @@ export function sanitizeTrackerState(input: unknown): TrackerState {
     }
   }
 
+  const watchedResources = sanitizeBooleanMap(
+    obj.watchedResources,
+    VALID_RESOURCE_IDS,
+  );
+  const dsaStatuses = sanitizeBooleanMap(obj.dsaStatuses, VALID_DSA_IDS);
+
   const soundEnabled =
     typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true;
 
   return {
     version: 2,
     statuses,
+    watchedResources,
+    dsaStatuses,
     soundEnabled,
   };
 }

@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import {
   CURRICULUM_SECTIONS,
-  FDE_CONTINUOUS_SECTION_ID,
   ROADMAP_PHASES,
   type CurriculumSection,
   type SubtopicItem,
@@ -144,37 +143,6 @@ export function RoadmapView({
     return found ? found.phase.id : null;
   }, [phaseData]);
 
-  const fdeSection = sectionMap.get(FDE_CONTINUOUS_SECTION_ID);
-  const fdeAllSubtopics = useMemo(
-    () => (fdeSection ? fdeSection.groups.flatMap((g) => g.subtopics) : []),
-    [fdeSection],
-  );
-  const fdeVisibleGroups = useMemo(() => {
-    if (!fdeSection) return [];
-    return fdeSection.groups
-      .map((group) => ({
-        group,
-        visibleSubtopics: group.subtopics.filter(matchesFilter),
-      }))
-      .filter((fg) => fg.visibleSubtopics.length > 0);
-  }, [fdeSection, matchesFilter]);
-  const fdeVisibleCount = useMemo(
-    () =>
-      fdeVisibleGroups.reduce(
-        (acc, fg) => acc + fg.visibleSubtopics.length,
-        0,
-      ),
-    [fdeVisibleGroups],
-  );
-  const fdeStats = useMemo(
-    () =>
-      fdeSection ? computeProgressStats(fdeAllSubtopics, statuses) : null,
-    [fdeSection, fdeAllSubtopics, statuses],
-  );
-
-  const isFdeExpanded =
-    forceExpandAll || Boolean(expandedPhases[FDE_CONTINUOUS_SECTION_ID]);
-
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-1.5 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-indigo-500/30 dark:bg-indigo-500/10">
@@ -182,11 +150,11 @@ export function RoadmapView({
           <Compass className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
           <div>
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Suggested Order of Learning (8 Phases)
+              AI Engineer Roadmap ({ROADMAP_PHASES.length} Phases — Synced with Resources)
             </h2>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Follow sequentially from backend foundations to RAG, agents,
-              evals, and deployment — saving fine-tuning for last.
+              Follow in order from Python &amp; Data and Dev Tools to Backend
+              APIs, Vector DBs, ML/Gen AI, and Aptitude.
             </p>
           </div>
         </div>
@@ -307,59 +275,6 @@ export function RoadmapView({
           },
         )}
       </div>
-
-      {fdeSection && fdeStats && fdeVisibleCount > 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 dark:border-zinc-700 dark:bg-zinc-900/40">
-          <button
-            type="button"
-            onClick={() => onTogglePhase(FDE_CONTINUOUS_SECTION_ID)}
-            aria-expanded={isFdeExpanded}
-            className="flex w-full flex-col gap-3 p-4 text-left sm:flex-row sm:items-center sm:justify-between sm:px-5 cursor-pointer"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-zinc-200 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                  Continuous Track
-                </span>
-                <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  Section 12: {fdeSection.title}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                Practice alongside every phase: scoping, READMEs, live demos,
-                and real customer system integrations.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="font-mono text-xs font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
-                {fdeStats.completed}/{fdeStats.total}
-              </span>
-              <span className="text-zinc-400">
-                {isFdeExpanded ? (
-                  <ChevronDown className="h-4 w-4" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" />
-                )}
-              </span>
-            </div>
-          </button>
-
-          {isFdeExpanded ? (
-            <div className="border-t border-zinc-200/80 px-4 pb-4 pt-3 sm:px-5 dark:border-zinc-800 space-y-2.5">
-              {fdeVisibleGroups.map(({ group, visibleSubtopics }) => (
-                <TopicGroupCard
-                  key={group.id}
-                  group={group}
-                  visibleSubtopics={visibleSubtopics}
-                  statuses={statuses}
-                  onToggleSubtopic={onToggleSubtopic}
-                  onBatchStatusChange={onBatchStatusChange}
-                />
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }
