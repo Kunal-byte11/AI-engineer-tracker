@@ -1,13 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Award, Code2, PlayCircle, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import {
+  Award,
+  Code2,
+  Database,
+  PlayCircle,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 import { StreakHeatmap } from "./StreakHeatmap";
 
 interface StatsHeaderProps {
   dsaSolved: number;
   dsaTotal: number;
+  sqlSolved: number;
+  sqlTotal: number;
   resourcesWatched: number;
   resourcesTotal: number;
   activityByDate: Record<string, number>;
@@ -22,6 +32,8 @@ interface StatsHeaderProps {
 export function StatsHeader({
   dsaSolved,
   dsaTotal,
+  sqlSolved,
+  sqlTotal,
   resourcesWatched,
   resourcesTotal,
   activityByDate,
@@ -34,13 +46,14 @@ export function StatsHeader({
 }: StatsHeaderProps) {
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const totalItems = dsaTotal + resourcesTotal;
-  const totalCompleted = dsaSolved + resourcesWatched;
+  const totalItems = dsaTotal + sqlTotal + resourcesTotal;
+  const totalCompleted = dsaSolved + sqlSolved + resourcesWatched;
   const totalRemaining = totalItems - totalCompleted;
   const overallPercent =
     totalItems > 0 ? Math.round((totalCompleted / totalItems) * 100) : 0;
 
   const dsaPct = dsaTotal > 0 ? Math.round((dsaSolved / dsaTotal) * 100) : 0;
+  const sqlPct = sqlTotal > 0 ? Math.round((sqlSolved / sqlTotal) * 100) : 0;
   const resourcesPct =
     resourcesTotal > 0
       ? Math.round((resourcesWatched / resourcesTotal) * 100)
@@ -61,8 +74,8 @@ export function StatsHeader({
               </span>
             </div>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-              Master your 267-problem DSA sheet and 22-resource AI Engineer
-              playlist, and earn milestone badges.
+              Master {dsaTotal} DSA problems, LeetCode Top SQL {sqlTotal}, and{" "}
+              {resourcesTotal} AI Engineer resources.
             </p>
           </div>
         </div>
@@ -168,7 +181,7 @@ export function StatsHeader({
       </div>
 
       {/* Track breakdown */}
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
@@ -183,6 +196,24 @@ export function StatsHeader({
             <div
               className="h-full rounded-full bg-indigo-500 transition-all duration-300"
               style={{ width: `${dsaPct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+              <Database className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+              SQL 50
+            </span>
+            <span className="font-mono font-medium text-zinc-600 dark:text-zinc-400 tabular-nums">
+              {sqlSolved}/{sqlTotal} ({sqlPct}%)
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div
+              className="h-full rounded-full bg-cyan-500 transition-all duration-300"
+              style={{ width: `${sqlPct}%` }}
             />
           </div>
         </div>

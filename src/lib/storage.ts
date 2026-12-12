@@ -6,6 +6,7 @@ import {
 } from "@/data/curriculum";
 import { ALL_DSA_PROBLEMS } from "@/data/dsa";
 import { VIDEO_RESOURCES } from "@/data/resources";
+import { ALL_SQL_PROBLEMS } from "@/data/sql50";
 
 export const STORAGE_KEY = "ai-engineer-tracker:v2";
 const STORAGE_CHANGE_EVENT = "ai-engineer-tracker:change";
@@ -15,6 +16,7 @@ export interface TrackerState {
   statuses: Record<string, TopicStatus>;
   watchedResources: Record<string, boolean>;
   dsaStatuses: Record<string, boolean>;
+  sqlStatuses: Record<string, boolean>;
   activityByDate: Record<string, number>;
   soundEnabled: boolean;
 }
@@ -24,6 +26,7 @@ export const EMPTY_TRACKER_STATE: TrackerState = {
   statuses: {},
   watchedResources: {},
   dsaStatuses: {},
+  sqlStatuses: {},
   activityByDate: {},
   soundEnabled: true,
 };
@@ -31,6 +34,7 @@ export const EMPTY_TRACKER_STATE: TrackerState = {
 const VALID_SUBTOPIC_IDS = new Set<string>(ALL_SUBTOPICS.map((t) => t.id));
 const VALID_RESOURCE_IDS = new Set<string>(VIDEO_RESOURCES.map((r) => r.id));
 const VALID_DSA_IDS = new Set<string>(ALL_DSA_PROBLEMS.map((p) => p.id));
+const VALID_SQL_IDS = new Set<string>(ALL_SQL_PROBLEMS.map((p) => p.id));
 
 function sanitizeBooleanMap(
   input: unknown,
@@ -226,6 +230,7 @@ export function sanitizeTrackerState(input: unknown): TrackerState {
     VALID_RESOURCE_IDS,
   );
   const dsaStatuses = sanitizeBooleanMap(obj.dsaStatuses, VALID_DSA_IDS);
+  const sqlStatuses = sanitizeBooleanMap(obj.sqlStatuses, VALID_SQL_IDS);
   const activityByDate = sanitizeActivityMap(obj.activityByDate);
 
   const soundEnabled =
@@ -236,6 +241,7 @@ export function sanitizeTrackerState(input: unknown): TrackerState {
     statuses,
     watchedResources,
     dsaStatuses,
+    sqlStatuses,
     activityByDate,
     soundEnabled,
   };

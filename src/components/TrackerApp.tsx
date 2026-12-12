@@ -13,6 +13,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Code2,
+  Database,
   PlayCircle,
   Search,
   X,
@@ -28,6 +29,7 @@ import {
   VIDEO_RESOURCES,
   type VideoResource,
 } from "@/data/resources";
+import { ALL_SQL_PROBLEMS, SQL_SECTIONS } from "@/data/sql50";
 import {
   playSectionCompleteSound,
   playTopicCompleteSound,
@@ -50,10 +52,15 @@ import {
   type ResourceCategoryFilter,
   type ResourceWatchFilter,
 } from "./ResourcesView";
+import {
+  Sql50View,
+  type SqlDifficultyFilter,
+  type SqlStatusFilter,
+} from "./Sql50View";
 import { StatsHeader } from "./StatsHeader";
 import { VideoPlayerModal, type ActiveVideo } from "./VideoPlayerModal";
 
-type ActiveTab = "dsa" | "resources";
+type ActiveTab = "dsa" | "sql50" | "resources";
 type VideoTarget =
   | { kind: "resource"; resource: VideoResource }
   | { kind: "dsa"; problem: DsaProblem };
@@ -64,6 +71,7 @@ function bumpTodayActivity(prev: TrackerState): Record<string, number> {
   if (!hasRecorded) {
     const existingDone =
       Object.values(prev.dsaStatuses).filter(Boolean).length +
+      Object.values(prev.sqlStatuses).filter(Boolean).length +
       Object.values(prev.watchedResources).filter(Boolean).length;
     return {
       [todayKey]: existingDone + 1,
@@ -81,6 +89,14 @@ const ALL_DSA_SECTIONS_EXPANDED: Record<string, boolean> = Object.fromEntries(
 
 const ALL_DSA_SECTIONS_COLLAPSED: Record<string, boolean> = Object.fromEntries(
   DSA_SECTIONS.map((s) => [s.id, false]),
+);
+
+const ALL_SQL_SECTIONS_EXPANDED: Record<string, boolean> = Object.fromEntries(
+  SQL_SECTIONS.map((s) => [s.id, true]),
+);
+
+const ALL_SQL_SECTIONS_COLLAPSED: Record<string, boolean> = Object.fromEntries(
+  SQL_SECTIONS.map((s) => [s.id, false]),
 );
 
 export function TrackerApp() {
@@ -110,6 +126,19 @@ export function TrackerApp() {
     Record<string, boolean>
   >(() => ({
     "dsa-sec-1": true,
+  }));
+
+  const [sqlSearchQuery, setSqlSearchQuery] = useState("");
+  const deferredSqlSearch = useDeferredValue(sqlSearchQuery);
+  const [sqlSectionFilter, setSqlSectionFilter] = useState("all");
+  const [sqlDifficultyFilter, setSqlDifficultyFilter] =
+    useState<SqlDifficultyFilter>("all");
+  const [sqlStatusFilter, setSqlStatusFilter] =
+    useState<SqlStatusFilter>("all");
+  const [expandedSqlSections, setExpandedSqlSections] = useState<
+    Record<string, boolean>
+  >(() => ({
+    "sql-sec-1": true,
   }));
 
   const [toast, setToast] = useState<string | null>(null);
@@ -326,6 +355,60 @@ export function TrackerApp() {
     }));
   }, []);
 
+  const handleToggleSqlProblem = useCallback(
+    (
+      problemId: string,
+      nextDone: boolean,
+      origin?: { x: number; y: number },
+    ) => {
+      let sectionJustCompleted = false;
+      let soundOn = true;
+      let prevState: TrackerState | null = null;
+      let nextState: TrackerState | null = null;
+      const targetProblem = ALL_SQL_PROBLEMS.find((p) => p.id === problemId);
+
+      updateTrackerState((prev) => {
+        prevState = prev;
+        soundOn = prev.soundEnabled;
+        const nextSqlStatuses = { ...prev.sqlStatuses };
+        if (!nextDone) {
+          delete nextSqlStatuses[problemId];
+        } else {
+          nextSqlStatuses[problemId] = true;
+          if (targetProblem) {
+            const sectionProblems = ALL_SQL_PROBLEMS.filter(
+              (p) => p.sectionId === targetProblem.sectionId,
+            );
+            if (sectionProblems.every((p) => nextSqlStatuses[p.id] === true)) {
+              sectionJustCompleted = true;
+            }
+          }
+        }
+        nextState = {
+          ...prev,
+          sqlStatuses: nextSqlStatuses,
+          activityByDate: nextDone
+            ? bumpTodayActivity(prev)
+            : prev.activityByDate,
+        };
+        return nextState;
+      });
+
+      if (nextDone) {
+        triggerCompletionEffects(origin, sectionJustCompleted, soundOn);
+        notifyNewBadges(prevState, nextState);
+      }
+    },
+    [triggerCompletionEffects, notifyNewBadges],
+  );
+
+  const handleToggleSqlSection = useCallback((sectionId: string) => {
+    setExpandedSqlSections((prev) => ({
+      ...prev,
+      [sectionId]: !prev[sectionId],
+    }));
+  }, []);
+
   const handleToggleSound = useCallback(() => {
     updateTrackerState((prev) => ({
       ...prev,
@@ -353,6 +436,13 @@ export function TrackerApp() {
     setDsaSearchQuery("");
   };
 
+  const clearSqlFilters = () => {
+    setSqlSectionFilter("all");
+    setSqlDifficultyFilter("all");
+    setSqlStatusFilter("all");
+    setSqlSearchQuery("");
+  };
+
   const watchedResourcesCount = useMemo(
     () =>
       VIDEO_RESOURCES.filter((r) => Boolean(trackerState.watchedResources[r.id]))
@@ -365,6 +455,13 @@ export function TrackerApp() {
       ALL_DSA_PROBLEMS.filter((p) => Boolean(trackerState.dsaStatuses[p.id]))
         .length,
     [trackerState.dsaStatuses],
+  );
+
+  const solvedSqlCount = useMemo(
+    () =>
+      ALL_SQL_PROBLEMS.filter((p) => Boolean(trackerState.sqlStatuses[p.id]))
+        .length,
+    [trackerState.sqlStatuses],
   );
 
   const badges = useMemo(() => computeBadges(trackerState), [trackerState]);
@@ -444,6 +541,8 @@ export function TrackerApp() {
       <StatsHeader
         dsaSolved={solvedDsaCount}
         dsaTotal={ALL_DSA_PROBLEMS.length}
+        sqlSolved={solvedSqlCount}
+        sqlTotal={ALL_SQL_PROBLEMS.length}
         resourcesWatched={watchedResourcesCount}
         resourcesTotal={VIDEO_RESOURCES.length}
         activityByDate={trackerState.activityByDate}
@@ -455,7 +554,7 @@ export function TrackerApp() {
         onReset={handleReset}
       />
 
-      {/* Top Two Tabs: DSA & AI Resources */}
+      {/* Top Tabs: DSA, SQL 50 & AI Resources */}
       <div
         role="tablist"
         aria-label="Tracker views"
@@ -482,6 +581,30 @@ export function TrackerApp() {
             }`}
           >
             {solvedDsaCount}/{ALL_DSA_PROBLEMS.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "sql50"}
+          onClick={() => setActiveTab("sql50")}
+          className={`flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === "sql50"
+              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+              : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          }`}
+        >
+          <Database className="h-3.5 w-3.5" />
+          <span>SQL 50</span>
+          <span
+            className={`rounded-md px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
+              activeTab === "sql50"
+                ? "bg-white/15 text-white dark:bg-zinc-900/15 dark:text-zinc-900"
+                : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+            }`}
+          >
+            {solvedSqlCount}/{ALL_SQL_PROBLEMS.length}
           </span>
         </button>
 
@@ -610,6 +733,127 @@ export function TrackerApp() {
             </div>
           </div>
         </div>
+      ) : activeTab === "sql50" ? (
+        <div className="sticky top-0 z-20 -mx-4 mt-4 border-y border-zinc-200/80 bg-zinc-50/90 px-4 py-3 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 dark:border-zinc-800 dark:bg-zinc-950/90">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={sqlSearchQuery}
+                  onChange={(e) => setSqlSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setSqlSearchQuery("");
+                  }}
+                  placeholder='Search 50 SQL problems (press "/")...'
+                  aria-label="Search SQL 50 problems"
+                  className="w-full rounded-xl border border-zinc-200 bg-white py-1.5 pl-8 pr-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-cyan-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+                {sqlSearchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSqlSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedSqlSections(ALL_SQL_SECTIONS_EXPANDED)
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <ChevronsUpDown className="h-3.5 w-3.5" />
+                  Expand all
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedSqlSections(ALL_SQL_SECTIONS_COLLAPSED)
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                >
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                  Collapse all
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={sqlSectionFilter}
+                onChange={(e) => setSqlSectionFilter(e.target.value)}
+                aria-label="Filter by SQL 50 section"
+                className="max-w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 focus:border-cyan-500 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                <option value="all">
+                  All Sections ({SQL_SECTIONS.length})
+                </option>
+                {SQL_SECTIONS.map((sec) => (
+                  <option key={sec.id} value={sec.id}>
+                    {sec.number}. {sec.title}
+                  </option>
+                ))}
+              </select>
+
+              <span className="mx-1 hidden h-4 w-px bg-zinc-300 sm:inline-block dark:bg-zinc-700" />
+
+              {(["all", "Easy", "Medium", "Hard"] as SqlDifficultyFilter[]).map(
+                (diff) => {
+                  const active = sqlDifficultyFilter === diff;
+                  return (
+                    <button
+                      key={diff}
+                      type="button"
+                      onClick={() => setSqlDifficultyFilter(diff)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                      }`}
+                    >
+                      {diff === "all" ? "All Levels" : diff}
+                    </button>
+                  );
+                },
+              )}
+
+              <span className="mx-1 hidden h-4 w-px bg-zinc-300 sm:inline-block dark:bg-zinc-700" />
+
+              {(
+                [
+                  { value: "all", label: "Any Status" },
+                  { value: "todo", label: "Pending" },
+                  { value: "done", label: "Done" },
+                ] as { value: SqlStatusFilter; label: string }[]
+              ).map((s) => {
+                const active = sqlStatusFilter === s.value;
+                return (
+                  <button
+                    key={s.value}
+                    type="button"
+                    onClick={() => setSqlStatusFilter(s.value)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-cyan-600 text-white dark:bg-cyan-500"
+                        : "border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="sticky top-0 z-20 -mx-4 mt-4 border-y border-zinc-200/80 bg-zinc-50/90 px-4 py-3 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 dark:border-zinc-800 dark:bg-zinc-950/90">
           <div className="flex flex-col gap-3">
@@ -717,6 +961,18 @@ export function TrackerApp() {
             onToggleProblem={handleToggleDsaProblem}
             onWatchVideo={handleWatchDsaVideo}
             onClearFilters={clearDsaFilters}
+          />
+        ) : activeTab === "sql50" ? (
+          <Sql50View
+            sqlStatuses={trackerState.sqlStatuses}
+            expandedSections={expandedSqlSections}
+            searchQuery={deferredSqlSearch}
+            sectionFilter={sqlSectionFilter}
+            difficultyFilter={sqlDifficultyFilter}
+            statusFilter={sqlStatusFilter}
+            onToggleSection={handleToggleSqlSection}
+            onToggleProblem={handleToggleSqlProblem}
+            onClearFilters={clearSqlFilters}
           />
         ) : (
           <ResourcesView

@@ -1,8 +1,9 @@
 import { ALL_DSA_PROBLEMS } from "./dsa";
 import { VIDEO_RESOURCES } from "./resources";
+import { ALL_SQL_PROBLEMS } from "./sql50";
 import type { TrackerState } from "@/lib/storage";
 
-export type BadgeCategory = "milestone" | "dsa" | "resources";
+export type BadgeCategory = "milestone" | "dsa" | "sql" | "resources";
 export type BadgeTier = "bronze" | "silver" | "gold" | "emerald";
 
 export interface BadgeProgress {
@@ -22,37 +23,46 @@ export function computeBadges(state: TrackerState): BadgeProgress[] {
     Boolean(state.dsaStatuses[p.id]),
   ).length;
 
+  const sqlTotal = ALL_SQL_PROBLEMS.length;
+  const sqlDone = ALL_SQL_PROBLEMS.filter((p) =>
+    Boolean(state.sqlStatuses[p.id]),
+  ).length;
+
   const resTotal = VIDEO_RESOURCES.length;
   const resDone = VIDEO_RESOURCES.filter((r) =>
     Boolean(state.watchedResources[r.id]),
   ).length;
 
-  const tracksStarted = (dsaDone > 0 ? 1 : 0) + (resDone > 0 ? 1 : 0);
-  const totalCompleted = dsaDone + resDone;
+  const tracksStarted =
+    (dsaDone > 0 ? 1 : 0) + (sqlDone > 0 ? 1 : 0) + (resDone > 0 ? 1 : 0);
+  const totalCompleted = dsaDone + sqlDone + resDone;
 
   const raw: Omit<BadgeProgress, "unlocked">[] = [
     {
       id: "badge-first-spark",
       title: "First Spark",
-      description: "Complete your very first DSA problem or AI Resource video.",
+      description:
+        "Complete your very first DSA problem, SQL 50 problem, or AI Resource video.",
       category: "milestone",
       tier: "bronze",
       current: Math.min(totalCompleted, 1),
       target: 1,
     },
     {
-      id: "badge-dual-track",
-      title: "Dual Track",
-      description: "Make progress in both DSA and AI Resources.",
+      id: "badge-triple-threat",
+      title: "Triple Threat",
+      description:
+        "Make progress across all 3 tracks: DSA, SQL 50 & AI Resources.",
       category: "milestone",
       tier: "silver",
       current: tracksStarted,
-      target: 2,
+      target: 3,
     },
     {
       id: "badge-ten-strong",
       title: "Momentum 10",
-      description: "Complete 10 total items across DSA and AI Resources.",
+      description:
+        "Complete 10 total items across DSA, SQL 50, and AI Resources.",
       category: "milestone",
       tier: "gold",
       current: Math.min(totalCompleted, 10),
@@ -111,6 +121,33 @@ export function computeBadges(state: TrackerState): BadgeProgress[] {
       tier: "emerald",
       current: dsaDone,
       target: dsaTotal,
+    },
+    {
+      id: "badge-sql-first",
+      title: "SQL Starter",
+      description: "Solve your first problem in LeetCode Top SQL 50.",
+      category: "sql",
+      tier: "bronze",
+      current: Math.min(sqlDone, 1),
+      target: 1,
+    },
+    {
+      id: "badge-sql-25",
+      title: "Query Builder",
+      description: "Solve 25 problems in LeetCode Top SQL 50.",
+      category: "sql",
+      tier: "silver",
+      current: Math.min(sqlDone, 25),
+      target: 25,
+    },
+    {
+      id: "badge-sql-50",
+      title: "SQL 50 Master",
+      description: `Complete all ${sqlTotal} problems in LeetCode Top SQL 50.`,
+      category: "sql",
+      tier: "emerald",
+      current: sqlDone,
+      target: sqlTotal,
     },
     {
       id: "badge-res-5",

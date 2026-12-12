@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Code2,
   Crown,
+  Database,
   Flame,
   Lock,
   Medal,
@@ -33,6 +34,7 @@ const CATEGORY_LABELS: { id: CategoryFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "milestone", label: "Milestones" },
   { id: "dsa", label: "DSA" },
+  { id: "sql", label: "SQL 50" },
   { id: "resources", label: "AI Resources" },
 ];
 
@@ -101,6 +103,10 @@ function renderBadgeIcon(id: string) {
       return <Trophy className="h-5 w-5" />;
     case "badge-dsa-all":
       return <Crown className="h-5 w-5" />;
+    case "badge-sql-first":
+    case "badge-sql-25":
+    case "badge-sql-50":
+      return <Database className="h-5 w-5" />;
     case "badge-res-5":
     case "badge-res-half":
     case "badge-res-all":
