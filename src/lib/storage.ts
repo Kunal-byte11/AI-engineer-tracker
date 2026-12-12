@@ -15,6 +15,7 @@ export interface TrackerState {
   statuses: Record<string, TopicStatus>;
   watchedResources: Record<string, boolean>;
   dsaStatuses: Record<string, boolean>;
+  activityByDate: Record<string, number>;
   soundEnabled: boolean;
 }
 
@@ -23,6 +24,7 @@ export const EMPTY_TRACKER_STATE: TrackerState = {
   statuses: {},
   watchedResources: {},
   dsaStatuses: {},
+  activityByDate: {},
   soundEnabled: true,
 };
 
@@ -115,6 +117,93 @@ export function saveTrackerState(state: TrackerState): void {
   }
 }
 
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function sanitizeActivityMap(input: unknown): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (input && typeof input === "object") {
+    for (const [key, val] of Object.entries(input as Record<string, unknown>)) {
+      if (
+        DATE_KEY_PATTERN.test(key) &&
+        typeof val === "number" &&
+        Number.isFinite(val) &&
+        val > 0
+      ) {
+        result[key] = Math.floor(val);
+      }
+    }
+  }
+  return result;
+}
+
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + deltaDays);
+  return getLocalDateKey(dt);
+}
+
+export interface StreakStats {
+  currentStreak: number;
+  longestStreak: number;
+  activeDays: number;
+  totalCompletions: number;
+}
+
+export function computeStreakStats(
+  activityByDate: Record<string, number>,
+  todayKey: string,
+): StreakStats {
+  const activeDates = Object.keys(activityByDate)
+    .filter((k) => (activityByDate[k] ?? 0) > 0)
+    .sort();
+
+  const totalCompletions = activeDates.reduce(
+    (sum, k) => sum + (activityByDate[k] ?? 0),
+    0,
+  );
+  const activeDays = activeDates.length;
+
+  let currentStreak = 0;
+  let cursor =
+    (activityByDate[todayKey] ?? 0) > 0
+      ? todayKey
+      : addDaysToDateKey(todayKey, -1);
+
+  while ((activityByDate[cursor] ?? 0) > 0) {
+    currentStreak += 1;
+    cursor = addDaysToDateKey(cursor, -1);
+  }
+
+  let longestStreak = 0;
+  let running = 0;
+  let prevKey: string | null = null;
+  for (const key of activeDates) {
+    if (prevKey && addDaysToDateKey(prevKey, 1) === key) {
+      running += 1;
+    } else {
+      running = 1;
+    }
+    if (running > longestStreak) {
+      longestStreak = running;
+    }
+    prevKey = key;
+  }
+
+  return {
+    currentStreak,
+    longestStreak,
+    activeDays,
+    totalCompletions,
+  };
+}
+
 export function sanitizeTrackerState(input: unknown): TrackerState {
   if (!input || typeof input !== "object") {
     return EMPTY_TRACKER_STATE;
@@ -137,6 +226,7 @@ export function sanitizeTrackerState(input: unknown): TrackerState {
     VALID_RESOURCE_IDS,
   );
   const dsaStatuses = sanitizeBooleanMap(obj.dsaStatuses, VALID_DSA_IDS);
+  const activityByDate = sanitizeActivityMap(obj.activityByDate);
 
   const soundEnabled =
     typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true;
@@ -146,6 +236,7 @@ export function sanitizeTrackerState(input: unknown): TrackerState {
     statuses,
     watchedResources,
     dsaStatuses,
+    activityByDate,
     soundEnabled,
   };
 }

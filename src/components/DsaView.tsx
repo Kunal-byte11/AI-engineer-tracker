@@ -32,6 +32,7 @@ interface DsaViewProps {
     nextDone: boolean,
     origin?: { x: number; y: number },
   ) => void;
+  onWatchVideo: (problem: DsaProblem) => void;
   onClearFilters: () => void;
 }
 
@@ -47,12 +48,14 @@ interface DsaProblemRowProps {
   problem: DsaProblem;
   isDone: boolean;
   onToggleProblem: DsaViewProps["onToggleProblem"];
+  onWatchVideo: DsaViewProps["onWatchVideo"];
 }
 
 const DsaProblemRow = memo(function DsaProblemRow({
   problem,
   isDone,
   onToggleProblem,
+  onWatchVideo,
 }: DsaProblemRowProps) {
   const [justCompleted, setJustCompleted] = useState(false);
 
@@ -131,15 +134,14 @@ const DsaProblemRow = memo(function DsaProblemRow({
         ) : null}
 
         {problem.youtubeUrl ? (
-          <a
-            href={problem.youtubeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-500/20 dark:border-rose-500/30 dark:text-rose-300"
+          <button
+            type="button"
+            onClick={() => onWatchVideo(problem)}
+            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-700 transition-colors hover:bg-rose-500/20 dark:border-rose-500/30 dark:text-rose-300 cursor-pointer"
           >
             <Play className="h-2.5 w-2.5 fill-current" />
             <span>Video</span>
-          </a>
+          </button>
         ) : problem.youtubeNote ? (
           <span className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
             {problem.youtubeNote}
@@ -171,6 +173,7 @@ export function DsaView({
   statusFilter,
   onToggleSection,
   onToggleProblem,
+  onWatchVideo,
   onClearFilters,
 }: DsaViewProps) {
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -416,6 +419,7 @@ export function DsaView({
                                 problem={problem}
                                 isDone={Boolean(dsaStatuses[problem.id])}
                                 onToggleProblem={onToggleProblem}
+                                onWatchVideo={onWatchVideo}
                               />
                             ))}
                           </div>

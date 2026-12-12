@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { Award, Code2, PlayCircle, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
+import { StreakHeatmap } from "./StreakHeatmap";
 
 interface StatsHeaderProps {
   dsaSolved: number;
   dsaTotal: number;
   resourcesWatched: number;
   resourcesTotal: number;
+  activityByDate: Record<string, number>;
   soundEnabled: boolean;
   unlockedBadgesCount: number;
   totalBadgesCount: number;
@@ -22,6 +24,7 @@ export function StatsHeader({
   dsaTotal,
   resourcesWatched,
   resourcesTotal,
+  activityByDate,
   soundEnabled,
   unlockedBadgesCount,
   totalBadgesCount,
@@ -202,6 +205,12 @@ export function StatsHeader({
           </div>
         </div>
       </div>
+
+      {/* GitHub-style Streak Heatmap */}
+      <StreakHeatmap
+        activityByDate={activityByDate}
+        totalCompletedItems={totalCompleted}
+      />
     </div>
   );
 }

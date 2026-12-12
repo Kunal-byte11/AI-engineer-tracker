@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useMemo, useState } from "react";
-import { Check, ExternalLink, Lock, Play, PlayCircle } from "lucide-react";
+import { Check, Lock, Play, PlayCircle } from "lucide-react";
 import {
   RESOURCE_CATEGORIES,
   VIDEO_RESOURCES,
@@ -22,6 +22,7 @@ interface ResourcesViewProps {
     nextWatched: boolean,
     origin?: { x: number; y: number },
   ) => void;
+  onWatchVideo: (resource: VideoResource) => void;
   onClearFilters: () => void;
 }
 
@@ -38,6 +39,7 @@ interface ResourceRowProps {
   isUnlocked: boolean;
   prevTitle: string | null;
   onToggleWatched: ResourcesViewProps["onToggleWatched"];
+  onWatchVideo: ResourcesViewProps["onWatchVideo"];
 }
 
 const ResourceRow = memo(function ResourceRow({
@@ -46,6 +48,7 @@ const ResourceRow = memo(function ResourceRow({
   isUnlocked,
   prevTitle,
   onToggleWatched,
+  onWatchVideo,
 }: ResourceRowProps) {
   const [justCompleted, setJustCompleted] = useState(false);
 
@@ -114,18 +117,17 @@ const ResourceRow = memo(function ResourceRow({
         </span>
 
         {isUnlocked ? (
-          <a
-            href={resource.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`truncate text-sm font-medium transition-colors hover:text-indigo-600 dark:hover:text-indigo-400 ${
+          <button
+            type="button"
+            onClick={() => onWatchVideo(resource)}
+            className={`truncate text-left text-sm font-medium transition-colors hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer ${
               isWatched
                 ? "text-zinc-500 line-through decoration-zinc-400/70 dark:text-zinc-400"
                 : "text-zinc-800 dark:text-zinc-100"
             }`}
           >
             {resource.title}
-          </a>
+          </button>
         ) : (
           <div className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-zinc-500 dark:text-zinc-400">
@@ -139,16 +141,14 @@ const ResourceRow = memo(function ResourceRow({
       </div>
 
       {isUnlocked ? (
-        <a
-          href={resource.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-500/20 dark:border-rose-500/30 dark:text-rose-300"
+        <button
+          type="button"
+          onClick={() => onWatchVideo(resource)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-500/20 dark:border-rose-500/30 dark:text-rose-300 cursor-pointer"
         >
           <Play className="h-3 w-3 fill-current" />
           <span>Watch</span>
-          <ExternalLink className="h-3 w-3 opacity-70" />
-        </a>
+        </button>
       ) : (
         <span
           title={lockedHint}
@@ -168,6 +168,7 @@ export function ResourcesView({
   categoryFilter,
   watchFilter,
   onToggleWatched,
+  onWatchVideo,
   onClearFilters,
 }: ResourcesViewProps) {
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -312,6 +313,7 @@ export function ResourcesView({
                         isUnlocked={isUnlocked}
                         prevTitle={prev?.title ?? null}
                         onToggleWatched={onToggleWatched}
+                        onWatchVideo={onWatchVideo}
                       />
                     );
                   })}

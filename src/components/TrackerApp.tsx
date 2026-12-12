@@ -18,14 +18,23 @@ import {
   X,
 } from "lucide-react";
 import { computeBadges } from "@/data/badges";
-import { ALL_DSA_PROBLEMS, DSA_SECTIONS } from "@/data/dsa";
-import { RESOURCE_CATEGORIES, VIDEO_RESOURCES } from "@/data/resources";
+import {
+  ALL_DSA_PROBLEMS,
+  DSA_SECTIONS,
+  type DsaProblem,
+} from "@/data/dsa";
+import {
+  RESOURCE_CATEGORIES,
+  VIDEO_RESOURCES,
+  type VideoResource,
+} from "@/data/resources";
 import {
   playSectionCompleteSound,
   playTopicCompleteSound,
 } from "@/lib/sound";
 import {
   EMPTY_TRACKER_STATE,
+  getLocalDateKey,
   getTrackerServerSnapshot,
   getTrackerSnapshot,
   saveTrackerState,
@@ -42,8 +51,29 @@ import {
   type ResourceWatchFilter,
 } from "./ResourcesView";
 import { StatsHeader } from "./StatsHeader";
+import { VideoPlayerModal, type ActiveVideo } from "./VideoPlayerModal";
 
 type ActiveTab = "dsa" | "resources";
+type VideoTarget =
+  | { kind: "resource"; resource: VideoResource }
+  | { kind: "dsa"; problem: DsaProblem };
+
+function bumpTodayActivity(prev: TrackerState): Record<string, number> {
+  const todayKey = getLocalDateKey();
+  const hasRecorded = Object.values(prev.activityByDate).some((v) => v > 0);
+  if (!hasRecorded) {
+    const existingDone =
+      Object.values(prev.dsaStatuses).filter(Boolean).length +
+      Object.values(prev.watchedResources).filter(Boolean).length;
+    return {
+      [todayKey]: existingDone + 1,
+    };
+  }
+  return {
+    ...prev.activityByDate,
+    [todayKey]: (prev.activityByDate[todayKey] ?? 0) + 1,
+  };
+}
 
 const ALL_DSA_SECTIONS_EXPANDED: Record<string, boolean> = Object.fromEntries(
   DSA_SECTIONS.map((s) => [s.id, true]),
@@ -62,6 +92,7 @@ export function TrackerApp() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("dsa");
   const [badgesOpen, setBadgesOpen] = useState(false);
+  const [videoTarget, setVideoTarget] = useState<VideoTarget | null>(null);
 
   const [resourceSearchQuery, setResourceSearchQuery] = useState("");
   const deferredResourceSearch = useDeferredValue(resourceSearchQuery);
@@ -86,16 +117,23 @@ export function TrackerApp() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const confettiRef = useRef<ConfettiHandle>(null);
 
-  // '/' keyboard shortcut to focus search, 'Escape' closes Badges modal
+  // '/' keyboard shortcut to focus search, 'Escape' closes modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && badgesOpen) {
-        setBadgesOpen(false);
-        return;
+      if (e.key === "Escape") {
+        if (videoTarget) {
+          setVideoTarget(null);
+          return;
+        }
+        if (badgesOpen) {
+          setBadgesOpen(false);
+          return;
+        }
       }
       if (
         e.key === "/" &&
         !badgesOpen &&
+        !videoTarget &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
@@ -108,7 +146,7 @@ export function TrackerApp() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [badgesOpen]);
+  }, [badgesOpen, videoTarget]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -210,7 +248,13 @@ export function TrackerApp() {
             categoryJustCompleted = true;
           }
         }
-        nextState = { ...prev, watchedResources: nextWatchedMap };
+        nextState = {
+          ...prev,
+          watchedResources: nextWatchedMap,
+          activityByDate: nextWatched
+            ? bumpTodayActivity(prev)
+            : prev.activityByDate,
+        };
         return nextState;
       });
 
@@ -257,7 +301,13 @@ export function TrackerApp() {
             }
           }
         }
-        nextState = { ...prev, dsaStatuses: nextDsaStatuses };
+        nextState = {
+          ...prev,
+          dsaStatuses: nextDsaStatuses,
+          activityByDate: nextDone
+            ? bumpTodayActivity(prev)
+            : prev.activityByDate,
+        };
         return nextState;
       });
 
@@ -323,6 +373,70 @@ export function TrackerApp() {
     [badges],
   );
 
+  const handleWatchResource = useCallback((resource: VideoResource) => {
+    setVideoTarget({ kind: "resource", resource });
+  }, []);
+
+  const handleWatchDsaVideo = useCallback((problem: DsaProblem) => {
+    if (!problem.youtubeUrl) return;
+    setVideoTarget({ kind: "dsa", problem });
+  }, []);
+
+  const activeVideo: ActiveVideo | null = useMemo(() => {
+    if (!videoTarget) return null;
+    if (videoTarget.kind === "resource") {
+      const { resource } = videoTarget;
+      const isDone = Boolean(trackerState.watchedResources[resource.id]);
+      return {
+        id: resource.id,
+        title: resource.title,
+        url: resource.url,
+        subtitle: `AI Resources · #${String(resource.order).padStart(2, "0")}`,
+        isDone,
+        doneLabel: isDone ? "Watched" : "Mark as Watched",
+      };
+    }
+    const { problem } = videoTarget;
+    if (!problem.youtubeUrl) return null;
+    const isDone = Boolean(trackerState.dsaStatuses[problem.id]);
+    return {
+      id: problem.id,
+      title: problem.title,
+      url: problem.youtubeUrl,
+      subtitle: `DSA Sheet · #${String(problem.order).padStart(3, "0")}`,
+      isDone,
+      doneLabel: isDone ? "Solved" : "Mark as Solved",
+    };
+  }, [
+    videoTarget,
+    trackerState.watchedResources,
+    trackerState.dsaStatuses,
+  ]);
+
+  const handleToggleActiveVideoDone = useCallback(
+    (origin?: { x: number; y: number }) => {
+      if (!videoTarget) return;
+      if (videoTarget.kind === "resource") {
+        const isDone = Boolean(
+          trackerState.watchedResources[videoTarget.resource.id],
+        );
+        handleToggleWatched(videoTarget.resource.id, !isDone, origin);
+      } else {
+        const isDone = Boolean(
+          trackerState.dsaStatuses[videoTarget.problem.id],
+        );
+        handleToggleDsaProblem(videoTarget.problem.id, !isDone, origin);
+      }
+    },
+    [
+      videoTarget,
+      trackerState.watchedResources,
+      trackerState.dsaStatuses,
+      handleToggleWatched,
+      handleToggleDsaProblem,
+    ],
+  );
+
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
       <ConfettiOverlay ref={confettiRef} />
@@ -332,6 +446,7 @@ export function TrackerApp() {
         dsaTotal={ALL_DSA_PROBLEMS.length}
         resourcesWatched={watchedResourcesCount}
         resourcesTotal={VIDEO_RESOURCES.length}
+        activityByDate={trackerState.activityByDate}
         soundEnabled={trackerState.soundEnabled}
         unlockedBadgesCount={unlockedBadgesCount}
         totalBadgesCount={badges.length}
@@ -600,6 +715,7 @@ export function TrackerApp() {
             statusFilter={dsaStatusFilter}
             onToggleSection={handleToggleDsaSection}
             onToggleProblem={handleToggleDsaProblem}
+            onWatchVideo={handleWatchDsaVideo}
             onClearFilters={clearDsaFilters}
           />
         ) : (
@@ -609,10 +725,20 @@ export function TrackerApp() {
             categoryFilter={resourceCategoryFilter}
             watchFilter={resourceWatchFilter}
             onToggleWatched={handleToggleWatched}
+            onWatchVideo={handleWatchResource}
             onClearFilters={clearResourceFilters}
           />
         )}
       </div>
+
+      {/* In-app YouTube Player Modal */}
+      {activeVideo ? (
+        <VideoPlayerModal
+          video={activeVideo}
+          onToggleDone={handleToggleActiveVideoDone}
+          onClose={() => setVideoTarget(null)}
+        />
+      ) : null}
 
       {/* Badges Modal */}
       {badgesOpen ? (
